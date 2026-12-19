@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- خصوصية: لا قراءة محتوى شاشة، أحداث فقط من eFootball لمعرفة أنها في المقدمة -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRequestFilterKeyEvents|flagSendMotionEvents"
+    android:canRetrieveWindowContent="false"
+    android:canPerformGestures="true"
+    android:canRequestFilterKeyEvents="true"
+    android:packageNames="jp.konami.pesam"
+    android:notificationTimeout="50"
+    android:description="@string/a11y_desc"/>
