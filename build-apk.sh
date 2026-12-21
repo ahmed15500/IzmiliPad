@@ -24,7 +24,7 @@ export IZMILIPAD_KEY_PASS
 rm -rf build && mkdir -p build/{compiled,classes,dex,gen}
 "$BT/aapt2" compile --dir app/src/main/res -o build/compiled/res.zip
 "$BT/aapt2" link -o build/unsigned.apk -I "$AJAR" --manifest app/src/main/AndroidManifest.xml \
-  --min-sdk-version 30 --target-sdk-version 34 --version-code 9 --version-name 9.0 \
+  --min-sdk-version 30 --target-sdk-version 34 --version-code 10 --version-name 10.0 \
   --java build/gen build/compiled/res.zip
 find app/src/main/java build/gen -name '*.java' > build/sources.txt
 javac -encoding UTF-8 -source 17 -target 17 -cp "$AJAR" -d build/classes @build/sources.txt
@@ -39,6 +39,6 @@ if [ ! -f signing/debug.keystore ]; then
 fi
 "$BT/apksigner" sign --ks signing/debug.keystore \
   --ks-pass env:IZMILIPAD_KEY_PASS --key-pass env:IZMILIPAD_KEY_PASS \
-  --out IzmiliPad-v9.apk build/aligned.apk
-"$BT/apksigner" verify --print-certs IzmiliPad-v9.apk | head -3
-ls -lh IzmiliPad-v9.apk
+  --out IzmiliPad-v10.apk build/aligned.apk
+"$BT/apksigner" verify --print-certs IzmiliPad-v10.apk | head -3
+ls -lh IzmiliPad-v10.apk

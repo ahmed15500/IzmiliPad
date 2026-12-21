@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- خدمة كشف إزميلي واتش: منفصلة عن مابّر eFootball. بتقرأ نصوص الواجهة
+     الظاهرة بس في التطبيقات اللي المستخدم اختارها بنفسه (الفلترة بالحزمة
+     جوه الكود)، عشان تكشف الحلقة وزر التالي والتحميل والمكافآت المعروضة.
+     لا إعلانات بتتضغط ولا بتتخطى، ولا أي بيانات بتطلع بره الجهاز. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:notificationTimeout="300"
+    android:description="@string/watch_a11y_desc"/>

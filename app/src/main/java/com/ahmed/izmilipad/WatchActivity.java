@@ -39,9 +39,9 @@ import java.util.Set;
  * مكافآت معروضة مقابل مسحوبة فعليًا (منفصلين)، وحالة الجلسة.
  * بلا تخطي إعلانات، بلا تفاعل وهمي، بلا التفاف على anti-bot —
  * التشغيل التلقائي للحلقة التالية بزر ميديا قياسي فقط وحيث يسمح التطبيق.
- * ملحوظة صريحة: التعرف على أزرار التشغيل بـOCR/MediaProjection غير منفذ
- * في هذه النسخة (واجهة مستقبلية)، وكشف التطبيق الحالي عبر UsageStats
- * بموافقة المستخدم وللتطبيقات المختارة فقط.
+ * v10: كشف تلقائي حقيقي عبر WatchAccessibilityService (منفصلة عن
+ * مابّر eFootball) للنصوص الظاهرة في التطبيقات المختارة فقط، مع سجل
+ * أحداث مرئي. حد صريح: واجهات canvas/surface قد لا تعرّض نصوصًا.
  */
 public class WatchActivity extends Activity {
     private static final int BG = Color.parseColor("#0A1038");
@@ -55,6 +55,8 @@ public class WatchActivity extends Activity {
     private static final int RED = Color.parseColor("#FF6B6B");
 
     private LinearLayout dashBox;
+    private TextView detectStatus;
+    private TextView logBox;
     private final android.os.Handler handler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean loop = false;
@@ -117,13 +119,61 @@ public class WatchActivity extends Activity {
         stop.setTextColor(RED);
         ctl.addView(stop, lp());
         ctl.addView(button("✔ الحلقة خلصت", v -> episodeDone()), lp());
-        Switch autoNext = styledSwitch("تشغيل الحلقة التالية تلقائيًا (حيث يسمح التطبيق)");
+        LinearLayout ctlRow = new LinearLayout(this);
+        ctlRow.setOrientation(LinearLayout.HORIZONTAL);
+        ctlRow.addView(button("▶ تشغيل", v -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "تشغيل")), halfLp());
+        ctlRow.addView(button("⏸ إيقاف", v -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "إيقاف مؤقت")), halfLp());
+        ctlRow.addView(button("⏭ التالي", v -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "الحلقة التالية")), halfLp());
+        ctl.addView(ctlRow);
+        Switch autoResume = styledSwitch("▶ استكمال تلقائي بعد التقطيع/المقاطعة (مقفول افتراضيًا)");
+        autoResume.setChecked(WatchStore.autoResume(this));
+        autoResume.setOnCheckedChangeListener((v, c) -> {
+            WatchStore.setAutoResume(this, c);
+            WatchStore.log(this, c ? "▶ شغّلت الاستكمال التلقائي بعد التقطيع"
+                    : "⏸ قفلت الاستكمال التلقائي");
+        });
+        ctl.addView(autoResume, lp());
+        ctl.addView(text("⏩ سرعة التشغيل (من إعدادات التطبيق نفسه لو متاحة):",
+                15, MUTED, false));
+        LinearLayout speedRow = new LinearLayout(this);
+        speedRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (String sp : new String[]{"1", "1.25", "1.5", "2"}) {
+            speedRow.addView(button(sp + "x", v -> requestSpeed(sp)), halfLp());
+        }
+        ctl.addView(speedRow);
+        ctl.addView(text("الحد بصراحة: التحكم هنا تشغيل/إيقاف/التالي واستكمال بعد "
+                + "التقطيع، والسرعة بس لو MixReels نفسه عارضها في إعداداته. "
+                + "مفيش تسريع مفروض من بره، ولا تخطي حلقات ما اتشافتش، ولا "
+                + "تخطي إعلانات، ولا محاكاة مشاهدة — دي حاجات بتكسر شروط "
+                + "التطبيق وممكن تضيّع حسابك ومكافآتك بدل ما تزودها.",
+                14, MUTED, false));
+        Switch autoNext = styledSwitch("⏭ تشغيل الحلقة التالية تلقائيًا عند نهاية الحلقة (مقفول افتراضيًا)");
         autoNext.setChecked(WatchStore.autoNext(this));
-        autoNext.setOnCheckedChangeListener((v, c) -> WatchStore.setAutoNext(this, c));
+        autoNext.setOnCheckedChangeListener((v, c) -> {
+            WatchStore.setAutoNext(this, c);
+            WatchStore.log(this, c ? "⏭ شغّلت التشغيل التلقائي للحلقة التالية"
+                    : "⏸ قفلت التشغيل التلقائي");
+            refreshDash();
+        });
         ctl.addView(autoNext, lp());
         ctl.addView(button("⏱ هدف الجلسة بالدقائق: " + WatchStore.targetMinutes(this),
                 v -> editTarget((Button) v)), lp());
         root.addView(ctl, cardLp());
+
+        // الكشف التلقائي
+        LinearLayout det = card(CARD);
+        det.addView(text("👁 الكشف التلقائي", 19, Color.WHITE, true));
+        detectStatus = text("", 16, TEAL_B, true);
+        det.addView(detectStatus);
+        det.addView(text("خدمة الكشف بتقرأ نصوص الواجهة الظاهرة بس في التطبيقات "
+                + "اللي اخترتها (زي MixReels): رقم الحلقة، زر التالي، التحميل، "
+                + "خطأ الاتصال، والعملات المعروضة. مش بتقرأ أي تطبيق تاني، "
+                + "ومفيش بيانات بتطلع بره تليفونك. التشغيل التلقائي للحلقة "
+                + "التالية مقفول افتراضيًا وانت اللي تشغّله من مفتاح الجلسة فوق، "
+                + "وبيضغط بس عند نهاية حلقة، وممنوع يلمس إعلان.",
+                15, MUTED, false));
+        det.addView(primary("تفعيل خدمة الكشف", v -> enableDetection()), lp());
+        root.addView(det, cardLp());
 
         // التطبيقات
         LinearLayout apps = card(CARD);
@@ -151,10 +201,24 @@ public class WatchActivity extends Activity {
         rew.addView(button("➕ تسجيل مبلغ اتسحب فعليًا", v -> addMoney(false)), lp());
         root.addView(rew, cardLp());
 
-        TextView note = text("ملحوظة صريحة: التعرف على أزرار التشغيل بـOCR غير منفذ "
-                + "في النسخة دي، واكتمال الحلقة بيتسجل بزر «الحلقة خلصت» "
-                + "(والتشغيل التالي بزر ميديا قياسي). الإعلانات بتتشاف زي ما هي — "
-                + "مفيش تخطي ولا محاكاة مشاهدة.",
+        // سجل الأحداث
+        LinearLayout logCard = card(CARD);
+        logCard.addView(text("🧾 سجل الكشف والأحداث", 19, Color.WHITE, true));
+        logBox = text("", 14, MUTED, false);
+        logCard.addView(logBox);
+        logCard.addView(button("مسح السجل", v -> {
+            WatchStore.clearLog(this); refreshDash();
+        }), lp());
+        root.addView(logCard, cardLp());
+
+        TextView note = text("ملحوظة صريحة: الكشف بيقرأ نصوص الواجهة اللي التطبيق "
+                + "بيعرضها لخدمة إمكانية الوصول. لو التطبيق بيرسم واجهة الفيديو "
+                + "كسطح رسومي (canvas) ممكن النصوص تبقى قليلة أو مش موجودة، "
+                + "وساعتها السجل فوق هيقول كده بدل ما يمثل إنه شغال. "
+                + "الإعلانات بتتشاف زي ما هي — مفيش تخطي ولا محاكاة مشاهدة. "
+                + "وخد بالك: تطبيقات المشاهدة مقابل مكافآت كتير منها المعروض "
+                + "جواها ممكن ما يتحولش لفلوس حقيقية أبدًا — عشان كده المعروض "
+                + "والمسحوب فعليًا منفصلين هنا.",
                 14, MUTED, false);
         note.setPadding(dp(6), dp(10), dp(6), 0);
         root.addView(note);
@@ -190,6 +254,25 @@ public class WatchActivity extends Activity {
             }
         }
         refreshDash();
+    }
+
+    /** تحكم تشغيل قياسي بزر ميديا — التطبيق نفسه يقرر يقبل ولا لأ. */
+    private void mediaKey(int keyCode, String label) {
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am != null) {
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+        }
+        WatchStore.log(this, "🎛 بعت أمر " + label + " للتطبيق");
+        Toast.makeText(this, label, Toast.LENGTH_SHORT).show();
+    }
+
+    private void requestSpeed(String sp) {
+        WatchStore.setSpeedRequest(this, sp);
+        WatchStore.log(this, "⏩ طلبت سرعة " + sp
+                + "x — هتتختار لو التطبيق عارضها في إعداداته والجلسة شغالة");
+        Toast.makeText(this, "طلب سرعة " + sp + "x اتسجل — افتح MixReels والجلسة شغالة",
+                Toast.LENGTH_LONG).show();
     }
 
     private void editTarget(Button btn) {
@@ -256,7 +339,9 @@ public class WatchActivity extends Activity {
         Set<String> selected = WatchStore.selectedApps(this);
         for (int i = 0; i < apps.size(); i++) {
             names[i] = label(apps.get(i));
-            checked[i] = selected.contains(apps.get(i).activityInfo.packageName);
+            checked[i] = selected.contains(apps.get(i).activityInfo.packageName)
+                    || (selected.isEmpty() && WatchAccessibilityService.MIXREELS_PKG
+                            .equals(apps.get(i).activityInfo.packageName));
         }
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("اختار تطبيقات المشاهدة")
@@ -314,11 +399,62 @@ public class WatchActivity extends Activity {
         row("حلقات مكتملة", String.valueOf(WatchStore.completedEpisodes(this)));
         row("مكافآت معروضة", money(WatchStore.rewardsDisplayed(this)));
         row("اتسحب فعليًا", money(WatchStore.rewardsWithdrawn(this)));
+        double hours = WatchStore.totalSeconds(this) / 3600.0;
+        row("العائد الحقيقي/ساعة (مسحوب)",
+                hours > 0.01 ? money(WatchStore.rewardsWithdrawn(this) / hours)
+                        : "لسه بدري للحساب");
+        row("المعروض/ساعة (مش مضمون)",
+                hours > 0.01 ? money(WatchStore.rewardsDisplayed(this) / hours)
+                        : "لسه بدري للحساب");
+        row("خدمة الكشف", WatchAccessibilityService.isEnabled(this)
+                ? "مفعّلة 👁" : "مش مفعّلة ⚠️");
+        row("حالة التشغيل المكتشفة", WatchStore.playbackState(this));
+        row("زر الحلقة التالية", WatchStore.nextButtonState(this));
+        row("مكافأة معروضة على الشاشة", WatchStore.detectedRewards(this));
+        row("ضغطات تلقائية الجلسة",
+                String.valueOf(WatchStore.automationActions(this)));
+        row("آخر كشف", WatchStore.lastEvent(this));
+        long let = WatchStore.lastEventTime(this);
+        row("وقت آخر كشف", let == 0 ? "—" : new java.text.SimpleDateFormat(
+                "HH:mm:ss", Locale.ROOT).format(new java.util.Date(let)));
         row("تطبيقات مختارة", String.valueOf(WatchStore.selectedApps(this).size()));
         row("البطارية والحرارة", WatchService.batteryLine(this));
         row("استهلاك نت الجلسة",
                 String.format(Locale.ROOT, "%.1f MB",
                         WatchStore.dataBytesSession(this) / 1048576.0));
+        if (detectStatus != null) {
+            detectStatus.setText(WatchAccessibilityService.isEnabled(this)
+                    ? "👁 خدمة الكشف مفعّلة — افتح تطبيق مختار وهتشوف الكشف في السجل تحت"
+                    : "⚠️ خدمة الكشف مش مفعّلة — من غيرها واتش مش هيشوف الحلقات");
+        }
+        if (logBox != null) {
+            String log = WatchStore.eventLog(this);
+            logBox.setText(log.isEmpty()
+                    ? "لسه مفيش أحداث. فعّل خدمة الكشف، اختار MixReels، "
+                    + "ابدأ جلسة وافتح التطبيق — كل كشف هيظهر هنا."
+                    : log);
+        }
+    }
+
+    /** موافقة صريحة قبل ما نفتح إعدادات إمكانية الوصول. */
+    private void enableDetection() {
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("تفعيل خدمة كشف إزميلي واتش")
+                .setMessage("الخدمة هتقرأ نصوص الواجهة الظاهرة بس في تطبيقات "
+                        + "المشاهدة اللي اخترتها بنفسك (زي MixReels): رقم الحلقة، "
+                        + "زر الحلقة التالية، التحميل، خطأ الاتصال، والعملات "
+                        + "المعروضة — وكل كشف بيتسجل في سجل تقدر تشوفه وتمسحه.\n\n"
+                        + "مش هتقرأ أي تطبيق ما اخترتوش، ومش هتضغط إعلانات ولا "
+                        + "تخطيها، ومفيش أي بيانات بتطلع بره تليفونك.\n\n"
+                        + "الضغط التلقائي على زر التالي مقفول افتراضيًا ومش "
+                        + "هيشتغل إلا لو شغّلته بنفسك وبدأت جلسة.\n\n"
+                        + "في الشاشة الجاية اختار «إزميلي واتش (كشف الحلقات)» وفعّلها.")
+                .setPositiveButton("فاهم، افتح الإعدادات", (d, w) -> {
+                    WatchStore.setConsentShown(this);
+                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private String fmt(long sec) {

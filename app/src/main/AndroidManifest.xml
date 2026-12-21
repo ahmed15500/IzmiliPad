@@ -45,6 +45,16 @@
             android:label="إزميلي واتش"/>
         <service android:name=".WatchService" android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
+        <!-- كشف إزميلي واتش: خدمة منفصلة عن PadService، فلترتها بالتطبيقات
+             المختارة من المستخدم جوه الكود -->
+        <service android:name=".WatchAccessibilityService"
+            android:label="إزميلي واتش (كشف الحلقات)"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/watch_accessibility_config"/>
+        </service>
         <service android:name=".EditorOverlayService" android:exported="false"/>
         <service android:name=".OverlayService" android:exported="false"/>
     </application>

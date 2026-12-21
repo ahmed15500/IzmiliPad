@@ -80,6 +80,10 @@ public class WatchService extends Service {
         WatchStore.setSessionState(this, "running");
         WatchStore.setStatusLine(this, "الجلسة شغالة ▶");
         if (ACT_START.equals(act)) {
+            WatchStore.resetAutomationActions(this);
+            WatchStore.setAutoPaused(this, false);
+            WatchStore.log(this, "▶ بدأت جلسة مشاهدة — الأتمتة "
+                    + (WatchStore.autoNext(this) ? "شغالة" : "مقفولة"));
             WatchStore.setSessionSeconds(this, 0);
             dataStart = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes();
             WatchStore.setDataBytesSession(this, 0);
@@ -95,6 +99,9 @@ public class WatchService extends Service {
     }
 
     private void stopSession() {
+        // إيقاف فوري: الجلسة واقفة = خدمة الكشف ممنوعة من أي ضغط تلقائي
+        WatchStore.setAutoPaused(this, false);
+        WatchStore.log(this, "⏹ الجلسة وقفت — الأتمتة وقفت فورًا");
         WatchStore.setSessionState(this, "stopped");
         WatchStore.setStatusLine(this, "الجلسة وقفت ⏹");
         running = false;

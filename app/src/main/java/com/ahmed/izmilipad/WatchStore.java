@@ -122,4 +122,130 @@ public final class WatchStore {
     public static void setDataBytesSession(Context c, long v) {
         prefs(c).edit().putLong("data_bytes", v).apply();
     }
+
+    // ===== الكشف التلقائي (v10) =====
+
+    /** سجل أحداث مرئي للمستخدم — أحدث حدث فوق، بحد أقصى 80 سطر. */
+    public static synchronized void log(Context c, String msg) {
+        String time = new java.text.SimpleDateFormat("HH:mm:ss",
+                java.util.Locale.ROOT).format(new java.util.Date());
+        String line = time + "  " + msg;
+        String old = prefs(c).getString("event_log", "");
+        String joined = old.isEmpty() ? line : line + "\n" + old;
+        String[] lines = joined.split("\n");
+        if (lines.length > 80) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 80; i++) {
+                if (i > 0) sb.append('\n');
+                sb.append(lines[i]);
+            }
+            joined = sb.toString();
+        }
+        prefs(c).edit().putString("event_log", joined)
+                .putString("last_event", msg)
+                .putLong("last_event_time", System.currentTimeMillis())
+                .apply();
+    }
+
+    public static String eventLog(Context c) {
+        return prefs(c).getString("event_log", "");
+    }
+
+    public static void clearLog(Context c) {
+        prefs(c).edit().remove("event_log").remove("last_event")
+                .remove("last_event_time").apply();
+    }
+
+    public static String lastEvent(Context c) {
+        return prefs(c).getString("last_event", "لسه مفيش كشف — فعّل خدمة الكشف وافتح تطبيق مختار");
+    }
+
+    public static long lastEventTime(Context c) {
+        return prefs(c).getLong("last_event_time", 0);
+    }
+
+    /** حالة التشغيل المكتشفة: بيتشغل/تحميل/خطأ اتصال/إعلان/— */
+    public static String playbackState(Context c) {
+        return prefs(c).getString("playback_state", "—");
+    }
+
+    public static void setPlaybackState(Context c, String v) {
+        prefs(c).edit().putString("playback_state", v).apply();
+    }
+
+    public static String nextButtonState(Context c) {
+        return prefs(c).getString("next_btn", "مش ظاهر");
+    }
+
+    public static void setNextButtonState(Context c, String v) {
+        prefs(c).edit().putString("next_btn", v).apply();
+    }
+
+    /** نص مكافآت/نقاط ظهر على الشاشة (عرض فقط، لا يضاف للسجل تلقائيًا). */
+    public static String detectedRewards(Context c) {
+        return prefs(c).getString("detected_rewards", "—");
+    }
+
+    public static void setDetectedRewards(Context c, String v) {
+        prefs(c).edit().putString("detected_rewards", v).apply();
+    }
+
+    public static int automationActions(Context c) {
+        return prefs(c).getInt("auto_actions", 0);
+    }
+
+    public static void addAutomationAction(Context c) {
+        prefs(c).edit().putInt("auto_actions", automationActions(c) + 1).apply();
+    }
+
+    public static void resetAutomationActions(Context c) {
+        prefs(c).edit().putInt("auto_actions", 0).apply();
+    }
+
+    /** إيقاف مؤقت تلقائي (التطبيق ساب المقدمة/تحميل طويل) — يستكمل وحده عند الرجوع. */
+    public static boolean autoPaused(Context c) {
+        return prefs(c).getBoolean("auto_paused", false);
+    }
+
+    public static void setAutoPaused(Context c, boolean v) {
+        prefs(c).edit().putBoolean("auto_paused", v).apply();
+    }
+
+    public static String episodeKey(Context c) {
+        return prefs(c).getString("episode_key", "");
+    }
+
+    public static void setEpisodeKey(Context c, String v) {
+        prefs(c).edit().putString("episode_key", v)
+                .putLong("episode_since", System.currentTimeMillis()).apply();
+    }
+
+    public static long episodeSince(Context c) {
+        return prefs(c).getLong("episode_since", 0);
+    }
+
+    public static boolean autoResume(Context c) {
+        return prefs(c).getBoolean("auto_resume", false);
+    }
+
+    public static void setAutoResume(Context c, boolean v) {
+        prefs(c).edit().putBoolean("auto_resume", v).apply();
+    }
+
+    /** سرعة مطلوبة من إعدادات التطبيق نفسه (مثال "1.5") — فاضية = لا طلب. */
+    public static String speedRequest(Context c) {
+        return prefs(c).getString("speed_request", "");
+    }
+
+    public static void setSpeedRequest(Context c, String v) {
+        prefs(c).edit().putString("speed_request", v).apply();
+    }
+
+    public static boolean consentShown(Context c) {
+        return prefs(c).getBoolean("watch_consent", false);
+    }
+
+    public static void setConsentShown(Context c) {
+        prefs(c).edit().putBoolean("watch_consent", true).apply();
+    }
 }
