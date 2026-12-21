@@ -53,6 +53,10 @@ public class MainActivity extends Activity {
 
     private LinearLayout statusBox;
     private LinearLayout profilesBox;
+    private TextView autoStatus;
+    private Button autoToggleBtn;
+    private final android.os.Handler uiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean uiLoop = false;
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -102,7 +106,8 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
         TextView intro = text("تطبيقك الخاص: بدون إعلانات، ولا يقرأ محتوى الشاشة. "
                 + "الإنترنت فقط لفحص التحديثات من GitHub عند الفتح. "
-                + "خدمة إمكانية الوصول فقط لالتقاط الدراع وتنفيذ اللمسات، ومحصورة في eFootball.",
+                + "خدمة إمكانية الوصول لالتقاط الدراع وتنفيذ اللمسات، ومحصورة في eFootball. "
+                + "الطيار الآلي الاختياري يحلّل لقطات على الجهاز نفسه ولا يحفظها ولا يرسلها.",
                 15, MUTED, false);
         intro.setGravity(Gravity.CENTER);
         intro.setLineSpacing(dp(3), 1f);
@@ -149,6 +154,13 @@ public class MainActivity extends Activity {
         mapCard.addView(toggle);
         root.addView(mapCard, cardLp());
 
+        // ===== إزميلي واتش =====
+        Button watch = primaryButton("👁  إزميلي واتش — جلسات مشاهدة", v ->
+                startActivity(new Intent(this, WatchActivity.class)));
+        LinearLayout.LayoutParams watchLp = lp();
+        watchLp.height = dp(60);
+        root.addView(watch, watchLp);
+
         // ===== التفعيل =====
         root.addView(section("🚀 التفعيل خطوة بخطوة"));
         LinearLayout actCard = card();
@@ -180,6 +192,38 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "افتح eFootball وادخل ماتش للمعايرة فوق أزرارها", Toast.LENGTH_LONG).show();
         }), lp());
         root.addView(actCard, cardLp());
+
+        // ===== الطيار الآلي =====
+        root.addView(section("🤖 الطيار الآلي (نموذج أولي)"));
+        LinearLayout autoCard = card();
+        autoCard.setBackground(round(Color.parseColor("#2A1E4D"), dp(22), AMBER, dp(1)));
+        TextView autoWarn = text("⚠️ للتجربة ضد الكمبيوتر فقط. استخدامه أونلاين ضد ناس "
+                + "يُعد غشًا عند كونامي وممكن يقفل حسابك نهائيًا. "
+                + "ده نموذج بدائي: بيجري ورا الكرة ويمرر ويشوط بشكل بسيط، مش لاعب محترف. "
+                + "كل التحليل على تليفونك محليًا بلا شبكة، واللقطات لا تُحفظ ولا تُرسل.",
+                15, Color.parseColor("#FFE3B3"), false);
+        autoWarn.setLineSpacing(dp(3), 1f);
+        autoCard.addView(autoWarn);
+        autoStatus = text(Autopilot.statusLine(), 15, MUTED, false);
+        autoCard.addView(autoStatus);
+        autoToggleBtn = primaryButton(Autopilot.running
+                ? "⏹ إيقاف الطيار الآلي" : "▶ تشغيل الطيار الآلي", v -> toggleAutopilot());
+        autoCard.addView(autoToggleBtn, lp());
+        Switch dir = styledSwitch("الهجوم ناحية اليمين (مقفول = اليسار)");
+        dir.setChecked(Autopilot.attackRight(this));
+        dir.setOnCheckedChangeListener((v, c) -> Autopilot.setAttackRight(this, c));
+        autoCard.addView(dir, lp());
+        autoCard.addView(slider("حساسية كشف الكرة", 0, 100,
+                Autopilot.sensitivity(this),
+                v -> Autopilot.setSensitivity(this, v)));
+        TextView autoHow = text("التجربة: فعّل خدمة إمكانية الوصول والظهور فوق التطبيقات، "
+                + "ادخل ماتش ضد الكمبيوتر، ومن الزر العائم 🎮 اختار «تشغيل الطيار الآلي». "
+                + "زر الإيقاف الأحمر وحالة ما يراه بيظهروا فوق الشاشة. "
+                + "لو الكرة مش بتتشاف زوّد الحساسية، ولو بيغلط في خطوط الملعب قلّلها.",
+                15, MUTED, false);
+        autoHow.setLineSpacing(dp(3), 1f);
+        autoCard.addView(autoHow);
+        root.addView(autoCard, cardLp());
 
         // ===== وضع التوافق =====
         root.addView(section("⌨️ وضع التوافق (لوحة مفاتيح IzmiliPad)"));
@@ -274,6 +318,23 @@ public class MainActivity extends Activity {
         }), lp());
         root.addView(setCard, cardLp());
 
+        // ===== التحديثات =====
+        root.addView(section("🔄 التحديثات"));
+        LinearLayout updCard = card();
+        String ver = "?";
+        try {
+            ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {}
+        TextView verText = text("نسختك الحالية: v" + ver
+                + " — التطبيق بيفحص التحديثات لوحده عند كل فتح، "
+                + "ولو في أحدث هيظهرلك حوار والتنزيل والتثبيت من جوه التطبيق.",
+                15, MUTED, false);
+        verText.setLineSpacing(dp(3), 1f);
+        updCard.addView(verText);
+        updCard.addView(primaryButton("🔍 البحث عن آخر تحديث",
+                v -> UpdateChecker.checkManual(this)), lp());
+        root.addView(updCard, cardLp());
+
         // ===== دليل الأزرار + تحذير =====
         root.addView(section("🎮 دليل الأزرار"));
         LinearLayout guideCard = card();
@@ -366,11 +427,59 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void toggleAutopilot() {
+        if (Autopilot.running) {
+            Autopilot.stop();
+        } else {
+            if (PadService.instance == null) {
+                Toast.makeText(this, "فعّل خدمة إمكانية الوصول الأول (خطوة ١)", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (Settings.canDrawOverlays(this)) {
+                OverlayService.streamMode = false;
+                Intent i = new Intent(this, OverlayService.class);
+                i.putExtra("act", "autopilot");
+                startService(i);
+            }
+            Autopilot.start(this);
+            if (OverlayService.instance != null)
+                OverlayService.instance.refreshAutopilotUi();
+            Toast.makeText(this, "اشتغل — ادخل ماتش ضد الكمبيوتر", Toast.LENGTH_LONG).show();
+        }
+        refreshAutoUi();
+    }
+
+    private void refreshAutoUi() {
+        if (autoStatus != null) autoStatus.setText(Autopilot.statusLine());
+        if (autoToggleBtn != null) autoToggleBtn.setText(Autopilot.running
+                ? "⏹ إيقاف الطيار الآلي" : "▶ تشغيل الطيار الآلي");
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        // العملية بتفضل عايشة بسبب الخدمات، فالفحص عند كل رجوع للتطبيق
+        // (مقيّد داخليًا بمرة كل 6 ساعات) مش بس عند إنشاء الشاشة
+        UpdateChecker.check(this);
         refreshStatus();
         refreshProfiles();
+        refreshAutoUi();
+        if (!uiLoop) {
+            uiLoop = true;
+            uiHandler.post(new Runnable() {
+                @Override public void run() {
+                    if (!uiLoop) return;
+                    refreshAutoUi();
+                    uiHandler.postDelayed(this, 700);
+                }
+            });
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        uiLoop = false;
+        super.onPause();
     }
 
     // ===== مكوّنات التصميم =====
@@ -582,6 +691,8 @@ public class MainActivity extends Activity {
         statusRow("حركة العصاية — لوحة التوافق",
                 Engine.sawMotionIme ? "وصلت ✓" : "لسه",
                 Engine.sawMotionIme ? GREEN : MUTED);
+        statusRow("الطيار الآلي", Autopilot.running ? "شغال 🤖" : "واقف",
+                Autopilot.running ? AMBER : MUTED);
         statusRow("آخر حدث",
                 Engine.lastEvent + " (" + Engine.lastSource + ")", MUTED);
     }

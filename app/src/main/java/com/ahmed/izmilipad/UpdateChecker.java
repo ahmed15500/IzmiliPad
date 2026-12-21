@@ -35,31 +35,76 @@ public final class UpdateChecker {
             "https://api.github.com/repos/ahmed15500/IzmiliPad/releases/latest";
     private static final String ALLOWED_DOWNLOAD_PREFIX =
             "https://github.com/ahmed15500/IzmiliPad/";
-    private static boolean checkedThisProcess = false;
+    private static final String PREFS = "izmilipad_update";
+    private static final String KEY_LAST_CHECK = "last_check_ms";
+    private static final String KEY_DISMISSED_TAG = "dismissed_tag";
+    // فحص تلقائي عند كل فتح/رجوع للتطبيق، بحد أقصى مرة كل 6 ساعات
+    // (العملية بتفضل عايشة بسبب الخدمات، فـonCreate لوحده مش كفاية)
+    private static final long AUTO_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000;
+    private static volatile boolean checking = false;
 
     private UpdateChecker() {}
 
+    /** فحص تلقائي صامت عند فتح التطبيق أو الرجوع له. */
     public static void check(Activity activity) {
-        if (checkedThisProcess) return;
-        checkedThisProcess = true;
+        long last = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(KEY_LAST_CHECK, 0);
+        if (System.currentTimeMillis() - last < AUTO_CHECK_INTERVAL_MS) return;
+        runCheck(activity, false);
+    }
+
+    /** فحص يدوي بزر «البحث عن آخر تحديث»: دايمًا يشتغل ويدي نتيجة. */
+    public static void checkManual(Activity activity) {
+        Toast.makeText(activity, "بدوّر على تحديث…", Toast.LENGTH_SHORT).show();
+        runCheck(activity, true);
+    }
+
+    private static void runCheck(Activity activity, boolean manual) {
+        if (checking) return;
+        checking = true;
         new Thread(() -> {
             try {
                 JSONObject release = fetchLatestRelease();
-                if (release == null) return;
+                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply();
+                if (release == null) {
+                    if (manual) toast(activity, "مش قادر أوصل لـGitHub — اتأكد من النت وجرّب تاني");
+                    return;
+                }
                 String tag = release.optString("tag_name", "");
                 long remoteCode = parseVersionCode(tag);
                 long currentCode = currentVersionCode(activity);
-                if (remoteCode <= currentCode) return;
-                String apkUrl = findApkUrl(release);
-                if (apkUrl == null) return;
+                if (remoteCode <= currentCode) {
+                    if (manual) toast(activity,
+                            "إنت على أحدث نسخة ✓ (v" + currentCode + ")");
+                    return;
+                }
+                String apkUrl = findApkUrl(release, remoteCode);
+                if (apkUrl == null) {
+                    if (manual) toast(activity, "في إصدار أحدث بس ملف التثبيت مش موجود فيه");
+                    return;
+                }
+                String dismissed = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .getString(KEY_DISMISSED_TAG, "");
+                if (!manual && tag.equals(dismissed)) return;
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
                     showUpdateDialog(activity, tag, apkUrl);
                 });
-            } catch (Exception ignored) {
-                // صامت: لا شبكة أو لا إصدارات بعد — التطبيق يكمل عادي
+            } catch (Exception e) {
+                if (manual) toast(activity, "فحص التحديث فشل — اتأكد من النت وجرّب تاني");
+                // تلقائي: صامت تمامًا — التطبيق يكمل عادي
+            } finally {
+                checking = false;
             }
         }, "izmilipad-update-check").start();
+    }
+
+    private static void toast(Activity activity, String msg) {
+        activity.runOnUiThread(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed())
+                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+        });
     }
 
     private static JSONObject fetchLatestRelease() throws Exception {
@@ -82,14 +127,16 @@ public final class UpdateChecker {
         }
     }
 
-    /** tag مثل v7 أو v7.0 ← الرقم الأول بعد v يقارن بـversionCode */
+    /** tag مثل v9 ← الرقم بعد v يقارن بـversionCode (الوسم = v<versionCode>) */
     static long parseVersionCode(String tag) {
         if (tag == null) return -1;
         String t = tag.trim();
         if (t.startsWith("v") || t.startsWith("V")) t = t.substring(1);
-        String first = t.split("\\.")[0].trim();
+        int end = 0;
+        while (end < t.length() && Character.isDigit(t.charAt(end))) end++;
+        if (end == 0) return -1;
         try {
-            return Long.parseLong(first);
+            return Long.parseLong(t.substring(0, end));
         } catch (NumberFormatException e) {
             return -1;
         }
@@ -104,20 +151,22 @@ public final class UpdateChecker {
                 .getPackageInfo(ctx.getPackageName(), 0).versionCode;
     }
 
-    private static String findApkUrl(JSONObject release) {
+    private static String findApkUrl(JSONObject release, long remoteCode) {
         JSONArray assets = release.optJSONArray("assets");
         if (assets == null) return null;
+        String preferred = "IzmiliPad-v" + remoteCode + ".apk";
+        String fallback = null;
         for (int i = 0; i < assets.length(); i++) {
             JSONObject asset = assets.optJSONObject(i);
             if (asset == null) continue;
             String name = asset.optString("name", "");
             String url = asset.optString("browser_download_url", "");
-            if (name.toLowerCase().endsWith(".apk")
-                    && url.startsWith(ALLOWED_DOWNLOAD_PREFIX)) {
-                return url;
-            }
+            if (!name.toLowerCase().endsWith(".apk")
+                    || !url.startsWith(ALLOWED_DOWNLOAD_PREFIX)) continue;
+            if (name.equalsIgnoreCase(preferred)) return url;
+            if (fallback == null) fallback = url;
         }
-        return null;
+        return fallback;
     }
 
     private static void showUpdateDialog(Activity activity, String tag, String apkUrl) {
@@ -127,7 +176,9 @@ public final class UpdateChecker {
                         + "اضغط «تحديث» لتنزيلها وتثبيتها فوق النسخة الحالية — "
                         + "إعداداتك وبروفايلاتك هتفضل زي ما هي.")
                 .setPositiveButton("تحديث", (d, which) -> startDownload(activity, tag, apkUrl))
-                .setNegativeButton("لاحقًا", null)
+                .setNegativeButton("لاحقًا", (d, which) ->
+                        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                                .putString(KEY_DISMISSED_TAG, tag).apply())
                 .show();
     }
 
@@ -196,10 +247,11 @@ public final class UpdateChecker {
         };
         IntentFilter filter =
                 new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        Context app = activity.getApplicationContext();
         if (Build.VERSION.SDK_INT >= 33) {
-            activity.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+            app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
         } else {
-            activity.registerReceiver(receiver, filter);
+            app.registerReceiver(receiver, filter);
         }
     }
 
